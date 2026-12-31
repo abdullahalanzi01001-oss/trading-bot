@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منصة إدارة بوت التداول - Pro Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b1120; --card: #151e32; --border: #2a364f;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --green: #22c55e; --red: #ef4444; --amber: #f59e0b; --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; }
+    .container { max-width: 1000px; margin: auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    h1, h2, h3 { margin: 0 0 12px; font-weight: 700; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .stat small { color: var(--muted); display: block; margin-bottom: 4px; }
+    .stat strong { font-size: 18px; }
+    input, select, button {
+      padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 14px;
+    }
+    input, select { width: 100%; }
+    button { cursor: pointer; font-weight: 600; border: none; transition: opacity .15s; }
+    button:hover { opacity: .9; }
+    .btn-buy { background: var(--green); color: #052e16; }
+    .btn-sell { background: var(--red); color: #fff; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-amber { background: var(--amber); color: #1e1b08; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; }
+    .tab { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 8px 14px; border-radius: 8px; white-space: nowrap; }
+    .tab.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .bg-green { background: rgba(34,197,94,.2); color: #4ade80; }
+    .bg-red { background: rgba(239,68,68,.2); color: #f87171; }
+    .bg-amber { background: rgba(245,158,11,.2); color: #fbbf24; }
+    .bg-gray { background: rgba(148,163,184,.2); color: #cbd5e1; }
+    .pos-green { color: #4ade80; } .pos-red { color: #f87171; }
+    .hidden { display: none; }
+    #toast { position: fixed; bottom: 16px; left: 16px; right: 16px; max-width: 420px; margin: auto; padding: 12px 16px; border-radius: 10px; background: #1e293b; border: 1px solid var(--blue); display: none; z-index: 99; }
+    label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- شاشة الدخول -->
+  <div id="loginView" class="card" style="max-width:480px; margin:40px auto;">
+    <h2>تسجيل الدخول للوحة التحكم</h2>
+    <p style="color:var(--muted); font-size:13px;">الاتصال محمي عبر Cloudflare Worker (بيئة Paper التجريبية).</p>
+    <div style="margin-bottom:10px;">
+      <label>رابط الـ Worker</label>
+      <input id="workerUrlInput" placeholder="https://alpaca-proxy.abdullah-alanzi01001.workers.dev" />
+    </div>
+    <div style="margin-bottom:14px;">
+      <label>رمز الدخول (APP_PIN)</label>
+      <input id="pinInput" type="password" placeholder="أدخل الرمز السري" />
+    </div>
+    <button class="btn-blue" style="width:100%;" onclick="connect()">دخول وربط الحساب</button>
+  </div>
+
+  <!-- لوحة التحكم الكاملة -->
+  <div id="appView" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h2 style="margin:0;">لوحة إدارة البوت والصفقات</h2>
+          <small style="color:var(--muted);" id="lastUpdate">جاري التحديث...</small>
+        </div>
+        <div class="row">
+          <button class="btn-outline btn-sm" onclick="refreshData()">تحديث الآن</button>
+          <button class="btn-amber btn-sm" onclick="cancelAllOrders()">إلغاء جميع المعلقة</button>
+          <button class="btn-outline btn-sm" onclick="logout()">خروج</button>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:14px;">
+        <div class="stat"><small>قيمة الحساب (Equity)</small><strong id="accEquity">--</strong></div>
+        <div class="stat"><small>القوة الشرائية (Buying Power)</small><strong id="accBuyingPower">--</strong></div>
+        <div class="stat"><small>الرصيد النقدي (Cash)</small><strong id="accCash">--</strong></div>
+        <div class="stat"><small>حالة الحساب</small><strong id="accStatus">--</strong></div>
+      </div>
+    </div>
+
+    <!-- نموذج أمر جديد مع الحدود القصوى والدنيا -->
+    <div class="card">
+      <h3>إرسال أمر جديد + حدود الحماية</h3>
+      <div class="grid">
+        <div>
+          <label>السهم (القائمة البيضاء)</label>
+          <select id="symbol">
+            <option value="AAPL">AAPL (Apple)</option>
+            <option value="MSFT">MSFT (Microsoft)</option>
+            <option value="NVDA">NVDA (Nvidia)</option>
+            <option value="SPY">SPY (S&P 500 ETF)</option>
+            <option value="QQQ">QQQ (Nasdaq ETF)</option>
+          </select>
+        </div>
+        <div>
+          <label>نوع الأمر</label>
+          <select id="orderType" onchange="toggleLimitField()">
+            <option value="market">سوق (Market)</option>
+            <option value="limit">محدد السعر (Limit)</option>
+          </select>
+        </div>
+        <div>
+          <label>الكمية (1 إلى 10 كحد أقصى)</label>
+          <input id="qty" type="number" value="1" min="1" max="10" />
+        </div>
+        <div id="limitBox" class="hidden">
+          <label>سعر الحد (Limit Price)</label>
+          <input id="limitPrice" type="number" step="0.01" placeholder="مثلاً 220.50" />
+        </div>
+        <div>
+          <label>جني الأرباح - حد أقصى (اختياري)</label>
+          <input id="takeProfit" type="number" step="0.01" placeholder="للشراء فقط" />
+        </div>
+        <div>
+          <label>وقف الخسارة - حد أدنى (اختياري)</label>
+          <input id="stopLoss" type="number" step="0.01" placeholder="للشراء فقط" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn-buy" style="flex:1;" onclick="placeOrder('buy')">شراء (Buy)</button>
+        <button class="btn-sell" style="flex:1;" onclick="placeOrder('sell')">بيع (Sell)</button>
+      </div>
+    </div>
+
+    <!-- التبويبات: الحالية / المستمرة / الملغية / السجل التاريخي -->
+    <div class="card">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('positions', this)">الصفقات الحالية (المفتوحة)</button>
+        <button class="tab" onclick="switchTab('open', this)">الأوامر المستمرة (المعلقة)</button>
+        <button class="tab" onclick="switchTab('canceled', this)">الملغية والمرفوضة</button>
+        <button class="tab" onclick="switchTab('history', this)">السجل التاريخي (المنفذة)</button>
+      </div>
+
+      <div id="tab-positions" class="table-wrap"></div>
+      <div id="tab-open" class="table-wrap hidden"></div>
+      <div id="tab-canceled" class="table-wrap hidden"></div>
+      <div id="tab-history" class="table-wrap hidden"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  let WORKER_URL = localStorage.getItem("workerUrl") || "";
+  let APP_PIN = sessionStorage.getItem("appPin") || "";
+  let autoTimer = null;
+
+  function toast(msg, isErr = false) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.style.borderColor = isErr ? "#ef4444" : "#22c55e";
+    t.style.display = "block";
+    setTimeout(() => (t.style.display = "none"), 3500);
+  }
+
+  function toggleLimitField() {
+    const isLimit = document.getElementById("orderType").value === "limit";
+    document.getElementById("limitBox").classList.toggle("hidden", !isLimit);
+  }
+
+  function switchTab(name, btn) {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    ["positions", "open", "canceled", "history"].forEach(id => {
+      document.getElementById("tab-" + id).classList.toggle("hidden", id !== name);
+    });
+  }
+
+  async function api(path, method = "GET", body = null) {
+    const opts = { method, headers: { "X-App-Pin": APP_PIN, "Content-Type": "application/json" } };
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(WORKER_URL + path, opts);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || data.message || "خطأ في الاتصال");
+    return data;
+  }
+
+  async function connect() {
+    WORKER_URL = document.getElementById("workerUrlInput").value.trim().replace(/\/$/, "");
+    APP_PIN = document.getElementById("pinInput").value;
+    if (!WORKER_URL || !APP_PIN) return toast("أدخل رابط الـ Worker ورمز PIN", true);
+    try {
+      await refreshData();
+      localStorage.setItem("workerUrl", WORKER_URL);
+      sessionStorage.setItem("appPin", APP_PIN);
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("appView").classList.remove("hidden");
+      if (autoTimer) clearInterval(autoTimer);
+      autoTimer = setInterval(refreshData, 15000);
+      toast("تم الاتصال بالحساب بنجاح");
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function logout() {
+    clearInterval(autoTimer);
+    sessionStorage.removeItem("appPin");
+    document.getElementById("appView").classList.add("hidden");
+    document.getElementById("loginView").classList.remove("hidden");
+  }
+
+  async function refreshData() {
+    const data = await api("/dashboard");
+    const acc = data.account || {};
+    document.getElementById("accEquity").textContent = acc.equity ? `$${Number(acc.equity).toLocaleString()}` : "--";
+    document.getElementById("accBuyingPower").textContent = acc.buying_power ? `$${Number(acc.buying_power).toLocaleString()}` : "--";
+    document.getElementById("accCash").textContent = acc.cash ? `$${Number(acc.cash).toLocaleString()}` : "--";
+    document.getElementById("accStatus").textContent = acc.status || "--";
+    document.getElementById("lastUpdate").textContent = "آخر تحديث: " + new Date().toLocaleTimeString();
+
+    renderPositions(data.positions || []);
+    renderOpenOrders(data.openOrders || []);
+
+    const closed = data.closedOrders || [];
+    const canceled = closed.filter(o => ["canceled", "expired", "rejected"].includes(o.status));
+    const filled = closed.filter(o => o.status === "filled" || o.status === "partially_filled");
+
+    renderOrdersTable("tab-canceled", canceled, false);
+    renderOrdersTable("tab-history", filled, false);
+  }
+
+  function renderPositions(list) {
+    const el = document.getElementById("tab-positions");
+    if (!list.length) return (el.innerHTML = "<p style='color:var(--muted)'>لا توجد صفقات مفتوحة حالياً.</p>");
+    el.innerHTML = `<table><thead><tr><th>السهم</th><th>الكمية</th><th>متوسط الدخول</th><th>السعر الحالي</th><th>الربح/الخسارة</th><th>إجراء</th></tr></thead><tbody>` +
+      list.map(p => {
+        const pl = Number(p.unrealized_pl || 0);
+        const cls = pl >= 0 ? "pos-green" : "pos-red";
+        return `<tr>
+          <td><strong>${p.symbol}</strong></td>
+          <td>${p.qty}</td>
+          <td>$${Number(p.avg_entry_price).toFixed(2)}</td>
+          <td>$${Number(p.current_price).toFixed(2)}</td>
+          <td class="${cls}">$${pl.toFixed(2)} (${(Number(p.unrealized_plpc || 0)*100).toFixed(2)}%)</td>
+          <td><button class="btn-sell btn-sm" onclick="closePosition('${p.symbol}')">إغلاق الآن</button></td>
+        </tr>`;
+      }).join("") + `</tbody></table>`;
+  }
+
+  function renderOpenOrders(list) {
+    renderOrdersTable("tab-open", list, true);
+  }
+
+  function renderOrdersTable(targetId, list, canCancel) {
+    const el = document.getElementById(targetId);
+    if (!list.length) return (el.innerHTML = "<p style='color:var(--muted)'>لا توجد سجلات في هذا القسم.</p>");
+    el.innerHTML = `<table><thead><tr><th>الوقت</th><th>السهم</th><th>النوع</th><th>الجهة</th><th>الكمية</th><th>السعر</th><th>الحالة</th>${canCancel ? "<th>إجراء</th>" : ""}</tr></thead><tbody>` +
+      list.map(o => {
+        const sideBadge = o.side === "buy" ? `<span class="badge bg-green">شراء</span>` : `<span class="badge bg-red">بيع</span>`;
+        const statusCls = o.status === "filled" ? "bg-green" : (["canceled","rejected","expired"].includes(o.status) ? "bg-red" : "bg-amber");
+        const price = o.filled_avg_price || o.limit_price || o.stop_price || "سوق";
+        return `<tr>
+          <td>${new Date(o.created_at).toLocaleString("ar-SA")}</td>
+          <td><strong>${o.symbol}</strong></td>
+          <td>${o.type}</td>
+          <td>${sideBadge}</td>
+          <td>${o.qty}</td>
+          <td>${price !== "سوق" ? "$" + Number(price).toFixed(2) : price}</td>
+          <td><span class="badge ${statusCls}">${o.status}</span></td>
+          ${canCancel ? `<td><button class="btn-amber btn-sm" onclick="cancelOrder('${o.id}')">إلغاء</button></td>` : ""}
+        </tr>`;
+      }).join("") + `</tbody></table>`;
+  }
+
+  async function placeOrder(side) {
+    const payload = {
+      symbol: document.getElementById("symbol").value,
+      type: document.getElementById("orderType").value,
+      qty: Number(document.getElementById("qty").value),
+      side,
+      limit_price: document.getElementById("limitPrice").value,
+      take_profit: document.getElementById("takeProfit").value,
+      stop_loss: document.getElementById("stopLoss").value,
+    };
+    try {
+      await api("/order", "POST", payload);
+      toast(`تم إرسال أمر ${side === "buy" ? "الشراء" : "البيع"} بنجاح`);
+      refreshData();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function cancelOrder(id) {
+    try {
+      await api(`/order/${id}`, "DELETE");
+      toast("تم إلغاء الأمر المعلق");
+      refreshData();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function closePosition(symbol) {
+    if (!confirm(`تأكيد إغلاق صفقة ${symbol} بسعر السوق؟`)) return;
+    try {
+      await api(`/position/${symbol}`, "DELETE");
+      toast(`تم إرسال أمر إغلاق ${symbol}`);
+      refreshData();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function cancelAllOrders() {
+    if (!confirm("تأكيد إلغاء جميع الأوامر المعلقة؟")) return;
+    try {
+      await api("/cancel-all", "DELETE");
+      toast("تم إلغاء جميع الأوامر المعلقة");
+      refreshData();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  if (WORKER_URL) document.getElementById("workerUrlInput").value = WORKER_URL;
+  if (WORKER_URL && APP_PIN) {
+    document.getElementById("pinInput").value = APP_PIN;
+    connect();
+  }
+</script>
+</body>
+</html>
